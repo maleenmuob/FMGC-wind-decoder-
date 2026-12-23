@@ -23,6 +23,8 @@ const state = {
   // The current PDF: its text lines are kept so button changes can re-run on it.
   pdf: null, // { name, pages, lines }
   profileSel: null, // waypoint shown in the profile detail card
+  start: 0, // wind-table row the FMGC chart starts at (chosen per PDF)
+  done: new Set(), // wind-table rows highlighted as entered in the FMGC
   lastText: "",
 };
 
@@ -111,6 +113,8 @@ $("file").addEventListener("change", async (e) => {
   const id = ++fileRun;
   state.pdf = null;
   state.profileSel = null;
+  state.start = 0;
+  state.done = new Set();
   clearResults();
   setStatus(`Reading ${file.name}…`);
 
@@ -165,6 +169,33 @@ function showWarnings(warnings) {
   $("warnBox").hidden = items.length === 0;
 }
 
+/** "Start from" list: every wind-table waypoint, numbered (names can repeat). */
+function showStartChoice(rows, start) {
+  const sel = $("startWp");
+  sel.replaceChildren(...rows.map((r, i) => {
+    const o = el("option", { value: String(i) }, `${i + 1}. ${r.wp}${i === 0 ? " (first waypoint)" : ""}`);
+    o.selected = i === start;
+    return o;
+  }));
+}
+
+$("startWp").addEventListener("change", (e) => {
+  const v = Number(e.target.value);
+  if (v === state.start) return;
+  state.start = v;
+  run();
+});
+
+// Tap a chart row: highlight it as entered (kept when the rule or levels change).
+$("chart").addEventListener("click", (e) => {
+  const tr = e.target.closest("tbody tr[data-row]");
+  if (!tr) return;
+  const i = Number(tr.dataset.row);
+  if (state.done.has(i)) state.done.delete(i); else state.done.add(i);
+  tr.classList.toggle("done", state.done.has(i));
+  tr.setAttribute("aria-pressed", String(state.done.has(i)));
+});
+
 /** Which flight plan this is: route big, then flight, date and plan number. */
 function showFlightInfo(info) {
   const box = $("flightInfo");
@@ -198,8 +229,8 @@ function run() {
 
   const levels = LEVEL_SETS[state.levels];
   const rule = currentRule();
-  const res = analyze(plan.lines, levels, rule, flightTitle(info));
-  const profile = res.rows.length ? buildProfile({ lines: plan.lines, rows: res.rows, levels, rule }) : null;
+  const res = analyze(plan.lines, levels, rule, flightTitle(info), state.start);
+  const profile = res.rows.length ? buildProfile({ lines: plan.lines, rows: res.rows, levels, rule, start: res.start }) : null;
   showWarnings([...res.warnings, ...(profile ? profile.warnings : [])]);
 
   if (!res.rows.length) {
@@ -220,8 +251,12 @@ function run() {
   const thead = el("thead");
   thead.append(head);
   const body = el("tbody");
+  showStartChoice(res.rows, res.start);
   for (const r of res.chart) {
     const tr = el("tr");
+    tr.dataset.row = String(r.index);
+    if (state.done.has(r.index)) tr.classList.add("done");
+    tr.setAttribute("aria-pressed", String(state.done.has(r.index)));
     tr.append(el("td", {}, String(r.no)), el("td", {}, r.wp));
     for (const c of r.cells) tr.append(el("td", { className: c.marked ? "mark" : "" }, c.text));
     body.append(tr);

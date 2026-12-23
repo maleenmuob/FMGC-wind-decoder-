@@ -153,10 +153,11 @@ export function findWindRows(lines) {
 }
 
 /** Everything one run produces, built from scratch each time. */
-export function analyze(lines, levels, rule, title = "") {
+export function analyze(lines, levels, rule, title = "", start = 0) {
   const { rows, warnings, repeated } = findWindRows(lines);
-  const chart = buildChart(rows, levels, rule);
-  return { rows, warnings, repeated, chart, text: reportText(rows, chart, levels, rule, title) };
+  const from = start > 0 && start < rows.length ? start : 0;
+  const chart = buildChart(rows, levels, rule, from);
+  return { rows, warnings, repeated, chart, start: from, text: reportText(rows, chart, levels, rule, title, from) };
 }
 
 /**
@@ -164,11 +165,17 @@ export function analyze(lines, levels, rule, title = "") {
  * levels: e.g. ["FL340","FL380","FL410"]; rule: {dir, spd, tmp}.
  * Returns [{no, wp, cells:[{text, marked, decoded}]}]
  */
-export function buildChart(rows, levels, rule) {
+/**
+ * FMGC entries. `start` = index of the wind-table row to begin at (e.g. the
+ * first cruise waypoint); that row is always the first entry. Each entry
+ * carries `index`, its row's place in the full wind table.
+ */
+export function buildChart(rows, levels, rule, start = 0) {
   const out = [];
   let ref = null;
   let no = 1;
-  for (const row of rows) {
+  for (let index = Math.max(0, start); index < rows.length; index++) {
+    const row = rows[index];
     const decoded = levels.map((lvl) => decodeWind(row.tokens[TOKEN_MAP[lvl] - 1]));
     if (!shouldInsert(ref, decoded, rule)) continue;
 
@@ -176,7 +183,7 @@ export function buildChart(rows, levels, rule) {
       const marked = !!(ref && changed(ref[i], d, rule));
       return { text: fmt(d) + (marked ? "*" : ""), marked, decoded: d };
     });
-    out.push({ no, wp: row.wp, cells });
+    out.push({ no, wp: row.wp, index, cells });
     ref = decoded;
     no++;
   }
@@ -187,7 +194,7 @@ export function buildChart(rows, levels, rule) {
  * Plain-text report in the same layout as the Python script's output.
  * `title` (optional) is a first line naming the flight plan.
  */
-export function reportText(rows, chart, levels, rule, title = "") {
+export function reportText(rows, chart, levels, rule, title = "", start = 0) {
   const L = [];
   if (title) L.push(title, "");
   L.push("--- RAW WIND & TEMP ROWS");
@@ -197,7 +204,9 @@ export function reportText(rows, chart, levels, rule, title = "") {
   for (const r of rows) L.push(r.raw);
   L.push("--- END RAW ROWS ---", "", "");
   L.push("--- FMGC Wind Entry Chart ---");
-  L.push(`Rule: ${ruleLabel(rule)}`, "");
+  L.push(`Rule: ${ruleLabel(rule)}`);
+  if (start > 0 && rows[start]) L.push(`Starting at: ${rows[start].wp} (row ${start + 1} of the wind table)`);
+  L.push("");
   let header = `${"No.".padEnd(4)} ${"Waypoint".padEnd(10)} `;
   for (const lvl of levels) header += `${lvl.padEnd(12)} `;
   header = header.trimEnd();

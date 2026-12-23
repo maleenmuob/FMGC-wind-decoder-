@@ -55,7 +55,7 @@ test("chart: insert rule, * markers, wrap, no turbulence column", () => {
   assert.deepEqual(chart.map((c) => c.wp), ["ALPHA", "DELTA", "ECHO", "FOXT", "GOLF"]);
   assert.deepEqual(chart[0].cells.map((c) => c.text), ["360/28/-40", "360/26/-51", "360/24/-59"]);
   assert.deepEqual(chart[1].cells.map((c) => c.text), ["030/45/-39*", "030/24/-50*", "030/22/-58*"]);
-  assert.deepEqual(Object.keys(chart[1]), ["no", "wp", "cells"]);
+  assert.deepEqual(Object.keys(chart[1]), ["no", "wp", "index", "cells"]);
   // FOXT: positive temperature, 40° jump
   assert.equal(chart[3].cells[0].text, "080/40/+2*");
   // GOLF vs FOXT: all levels change
@@ -156,4 +156,22 @@ test("temperature 0 printed with a blank sign is decoded (no warning)", () => {
   assert.deepEqual(decodeWind(rows[0].tokens[0]), { dir: 290, spd: 25, temp: 0, shear: 3 });
   assert.equal(fmt(decodeWind(rows[0].tokens[0])), "290/25/+0");
   assert.equal(rows[0].raw, lines[0]); // shown as printed
+});
+
+test("chart can start at a chosen waypoint (e.g. first cruise waypoint)", () => {
+  const levels = LEVEL_SETS["3"], rule = RULES.airbus;
+  const { rows } = findWindRows(SAMPLE_LINES);
+  const full = buildChart(rows, levels, rule);
+  assert.equal(full[0].wp, "ALPHA");
+  const fromDelta = buildChart(rows, levels, rule, 3);
+  assert.equal(fromDelta[0].wp, "DELTA", "the start waypoint is always the first entry");
+  assert.equal(fromDelta[0].no, 1);
+  assert.equal(fromDelta[0].index, 3);
+  assert.ok(fromDelta[0].cells.every((c) => !c.marked && !c.text.endsWith("*")));
+  assert.ok(!fromDelta.some((c) => ["ALPHA", "BRAVO", "CHAR1"].includes(c.wp)));
+  const res = analyze(SAMPLE_LINES, levels, rule, "", 3);
+  assert.equal(res.start, 3);
+  assert.match(res.text, /^Starting at: DELTA \(row 4 of the wind table\)$/m);
+  assert.equal(res.rows.length, rows.length, "raw rows are still all shown");
+  assert.equal(analyze(SAMPLE_LINES, levels, rule, "", 99).start, 0, "an out-of-range start falls back to the first row");
 });
