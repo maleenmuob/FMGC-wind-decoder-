@@ -61,3 +61,35 @@ export function flightTitle(info) {
   const route = info.origin || info.destination ? `${info.origin || "?"} → ${info.destination || "?"}` : null;
   return [info.flight, route, info.date, info.plan && `Plan ${info.plan}`].filter(Boolean).join(" · ");
 }
+
+/**
+ * Split a PDF's lines into its flight plans. Some briefing packages hold
+ * several (e.g. the outbound and the return flight), and often a second copy
+ * of the same plan. A new plan starts at a PLAN or CFP line whose plan number
+ * differs from the current one; all parts with the same plan number are put
+ * together (repeat copies are later ignored by the row and nav-log readers).
+ * Lines before the first header belong to the first plan.
+ * Returns [{ no, info, lines }] in the order the plans first appear;
+ * one entry (no: null) when no plan header is found.
+ */
+export function splitPlans(lines) {
+  const byNo = new Map();
+  const order = [];
+  let cur = null;
+  const lead = [];
+  for (const raw of lines) {
+    const line = raw.trim().replace(/\s+/g, " ");
+    const m = PLAN.exec(line) || CFP.exec(line);
+    if (m && (!cur || cur.no !== m[1])) {
+      cur = byNo.get(m[1]);
+      if (!cur) {
+        cur = { no: m[1], lines: order.length ? [] : lead };
+        byNo.set(m[1], cur);
+        order.push(cur);
+      }
+    }
+    (cur ? cur.lines : lead).push(raw);
+  }
+  if (!order.length) return [{ no: null, info: parseFlightInfo(lines), lines }];
+  return order.map((p) => ({ no: p.no, info: parseFlightInfo(p.lines), lines: p.lines }));
+}

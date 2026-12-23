@@ -14,6 +14,9 @@ Open it from GitHub Pages, then in Safari tap **Share → Add to Home Screen**.
 - Shows the raw wind rows, then the FMGC chart (`*` = the change that triggered the entry)
 - Direction changes wrap around 360° (360 → 010 is 10°)
 - Positive temperatures (`P` instead of `M`) are accepted
+- A temperature of 0 printed with a blank sign (`29025 00-03`) is accepted
+- If the PDF also holds another flight plan (e.g. the next sector, added for fuel), only the first plan is used; the status line names the one ignored
+- The header shows **✓ Ready offline** when every app file is saved on the device (check this before flight); opened online, it re-downloads any missing file
 - Rows that look like wind data but can't be decoded are listed as warnings
 - "Copy as text" gives the same text layout as the original Python script
 - **Shear & MSA profile** (below the FMGC chart): a side view of the route.

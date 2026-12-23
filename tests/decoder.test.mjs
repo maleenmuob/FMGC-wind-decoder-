@@ -146,3 +146,14 @@ test("rule presets: Airbus standard first and default, then More sensitive", () 
   assert.equal(ruleLabel(RULES.more), "More sensitive (20° / 20 kt / 5°C)");
   assert.equal(ruleLabel({ name: "Custom", dir: 40, spd: 20, tmp: 5 }), "Custom (40° / 20 kt / 5°C)");
 });
+
+test("temperature 0 printed with a blank sign is decoded (no warning)", () => {
+  const lines = ["ZEROA 29025 00-03 30043M16-02 28046M29-03 28054M40-02 28058M50-04 27063M58-02",
+    "ZEROB 28024 00-02 30043P01-01 28047M29-03 28055M40-02 28059M50-04 27063M58-02"];
+  const { rows, warnings } = findWindRows(lines);
+  assert.equal(warnings.length, 0);
+  assert.deepEqual(rows.map((r) => r.wp), ["ZEROA", "ZEROB"]);
+  assert.deepEqual(decodeWind(rows[0].tokens[0]), { dir: 290, spd: 25, temp: 0, shear: 3 });
+  assert.equal(fmt(decodeWind(rows[0].tokens[0])), "290/25/+0");
+  assert.equal(rows[0].raw, lines[0]); // shown as printed
+});

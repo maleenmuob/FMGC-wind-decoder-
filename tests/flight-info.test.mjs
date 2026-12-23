@@ -38,3 +38,18 @@ test("only the first copy of the plan is used", () => {
   const info = parseFlightInfo([...LINES, "PLAN 9999 OTHER 01JAN EEEE TO FFFF A320 01/01/28"]);
   assert.equal(info.plan, "4321");
 });
+
+test("splitPlans: the next sector's plan is separated from the flight", async () => {
+  const { splitPlans } = await import("../flight-info.js");
+  const { FLIGHTPLAN_WITH_RETURN } = await import("./sample-flightplan.js");
+  const plans = splitPlans(textLines(FLIGHTPLAN_WITH_RETURN));
+  assert.deepEqual(plans.map((p) => p.no), ["4321", "4322"]);
+  assert.equal(plans[0].info.origin, "PPPP");
+  assert.equal(plans[1].info.origin, "QQQQ");
+  // The repeated copy of the outbound plan stays with the outbound plan.
+  assert.ok(plans[0].lines.filter((l) => l.startsWith("PLAN 4321")).length === 2);
+  assert.ok(!plans[0].lines.some((l) => l.includes("RSTUV")));
+  // One plan only: everything is that plan.
+  assert.equal(splitPlans(LINES).length, 1);
+  assert.equal(splitPlans(["no header", "ABC"]).length, 1);
+});
