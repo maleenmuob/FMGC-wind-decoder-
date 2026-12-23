@@ -58,6 +58,8 @@ body {
   background: rgba(255,255,255,.15);
   white-space: nowrap;
 }
+.pill.ok { background: #1f883d; }
+.pill.bad { background: #d1242f; font-weight: 700; }
 
 main {
   max-width: 1100px;

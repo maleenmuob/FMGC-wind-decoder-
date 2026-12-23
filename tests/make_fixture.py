@@ -51,7 +51,7 @@ build("sample.pdf")
 build("sample-repeat.pdf", copies=2, overprint=True)
 
 
-def build_flightplan(name="sample-flightplan.pdf"):
+def build_flightplan(name="sample-flightplan.pdf", with_return=False):
     """Made-up flight plan (tests/sample-flightplan.js) with page breaks,
     including one between line 1 and line 2 of a nav-log fix."""
     src = (here / "sample-flightplan.js").read_text()
@@ -60,10 +60,14 @@ def build_flightplan(name="sample-flightplan.pdf"):
     winds = re.findall(r'"(.*)",', blocks["WINDS"])
     header = re.findall(r'"(.*)",', blocks["HEADER"])
     copy = ["TEST FLIGHT PLAN (MADE UP)", *header, *nav, "@@PAGE", *winds]
+    seq = [*copy, "@@PAGE", *copy]
+    if with_return:  # outbound, the next sector's plan, outbound again
+        ret = re.findall(r'"(.*)",', blocks["RETURN_PLAN"])
+        seq = [*copy, "@@PAGE", *ret, "@@PAGE", *copy]
     out = here / "fixtures" / name
     c = canvas.Canvas(str(out), pagesize=(842, 595))
     y = 560
-    for n, ln in enumerate([*copy, "@@PAGE", *copy]):
+    for n, ln in enumerate(seq):
         if ln == "@@PAGE":
             c.showPage(); y = 560; continue
         c.setFont(font, size)
@@ -75,3 +79,4 @@ def build_flightplan(name="sample-flightplan.pdf"):
 
 
 build_flightplan()
+build_flightplan("sample-return.pdf", with_return=True)

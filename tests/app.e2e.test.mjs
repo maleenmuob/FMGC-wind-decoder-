@@ -19,6 +19,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PDF = path.join(ROOT, "tests/fixtures/sample.pdf");
 const PDF_REPEAT = path.join(ROOT, "tests/fixtures/sample-repeat.pdf");
 const PDF_PLAN = path.join(ROOT, "tests/fixtures/sample-flightplan.pdf"); // made-up flight plan
+const PDF_RETURN = path.join(ROOT, "tests/fixtures/sample-return.pdf"); // made-up plan + next sector's plan
 const chartLen = (rule, lv = "3") => analyze(SAMPLE_LINES, LEVEL_SETS[lv], rule).chart.length;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript",
   ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json", ".pdf": "application/pdf" };
@@ -226,6 +227,55 @@ test("app in the browser", { skip: !chromium && "Playwright not installed" }, as
     }
 
     await t.test("works offline", async () => {
+      await ctx.setOffline(true);
+      await page.reload();
+      await pick(page, PDF);
+      assert.equal((await counts(page)).rawLines, 8);
+      await ctx.setOffline(false);
+    });
+
+    await t.test("the next sector's flight plan in the same PDF is ignored", async () => {
+      await pick(page, PDF_RETURN);
+      const raw = await page.textContent("#raw");
+      assert.deepEqual(raw.split("\n").filter(Boolean).map((l) => l.split(" ")[0]),
+        ["ABCDE", "FGHIJ", "KLMNO", "PQRST", "UVWXY", "VWXYZ", "QQQQ"]);
+      assert.ok(!raw.includes("RSTUV"), "no rows from the return plan");
+      assert.match(raw, /^VWXYZ 32020 00-01 /m, "temperature 0 with a blank sign is read");
+      assert.equal((await counts(page)).warnings, 0);
+      assert.match(await page.textContent("#flightRoute"), /PPPP.*QQQQ/);
+      assert.match(await page.textContent("#status"), /Ignored the other flight plan in this PDF: TST124 · QQQQ → PPPP/);
+      // Run again: still exactly one set of results.
+      await page.click('button[data-rule="more"]');
+      assert.equal((await page.textContent("#raw")).split("\n").filter(Boolean).length, 7);
+      await page.click('button[data-rule="airbus"]');
+    });
+
+    await t.test("header says Ready offline once every file is saved", async () => {
+      await page.reload();
+      await page.waitForFunction(() => document.getElementById("net").textContent.includes("Ready offline"), null, { timeout: 15000 });
+    });
+
+    await t.test("offline: opens from any address of the app", async () => {
+      await ctx.setOffline(true);
+      for (const u of [url, `${url}?source=homescreen`, `${url}index.html`, `${url}index.html?x=1#y`]) {
+        await page.goto(u);
+        await page.waitForSelector("#file", { state: "attached" });
+        assert.match(await page.textContent("#version"), /^v\d/, u);
+      }
+      await ctx.setOffline(false);
+    });
+
+    await t.test("offline with the saved files gone: a clear message, never a browser error", async () => {
+      await page.goto(url);
+      await page.evaluate(async () => { for (const k of await caches.keys()) await caches.delete(k); });
+      await ctx.setOffline(true);
+      const res = await page.goto(url);
+      assert.equal(res.status(), 200);
+      assert.match(await page.textContent("body"), /not saved on this device yet/);
+      // Back online: the app repairs its saved files by itself.
+      await ctx.setOffline(false);
+      await page.goto(url);
+      await page.waitForFunction(() => document.getElementById("net").textContent.includes("Ready offline"), null, { timeout: 15000 });
       await ctx.setOffline(true);
       await page.reload();
       await pick(page, PDF);

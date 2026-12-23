@@ -3,7 +3,7 @@ import { pdfToLines } from "./pdf-lines.js";
 import { APP_VERSION } from "./version.js";
 import { buildProfile } from "./profile.js";
 import { renderProfile } from "./profile-view.js";
-import { parseFlightInfo, flightTitle } from "./flight-info.js";
+import { splitPlans, flightTitle } from "./flight-info.js";
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -118,7 +118,7 @@ $("file").addEventListener("change", async (e) => {
     const [lib, buf] = await Promise.all([loadPdfjs(), file.arrayBuffer()]);
     const { lines, pages } = await pdfToLines(lib, new Uint8Array(buf));
     if (id !== fileRun) return; // a newer file was picked meanwhile
-    state.pdf = { name: file.name, pages, lines };
+    state.pdf = { name: file.name, pages, lines, plans: splitPlans(lines) };
     run();
   } catch (err) {
     if (id !== fileRun) return;
@@ -190,13 +190,16 @@ function run() {
     return;
   }
 
-  const info = parseFlightInfo(pdf.lines);
+  // Dispatch sometimes adds the next sector's plan (for fuel): only the first
+  // flight plan in the PDF is used; the others are ignored.
+  const plan = pdf.plans[0];
+  const info = plan.info;
   showFlightInfo(info);
 
   const levels = LEVEL_SETS[state.levels];
   const rule = currentRule();
-  const res = analyze(pdf.lines, levels, rule, flightTitle(info));
-  const profile = res.rows.length ? buildProfile({ lines: pdf.lines, rows: res.rows, levels, rule }) : null;
+  const res = analyze(plan.lines, levels, rule, flightTitle(info));
+  const profile = res.rows.length ? buildProfile({ lines: plan.lines, rows: res.rows, levels, rule }) : null;
   showWarnings([...res.warnings, ...(profile ? profile.warnings : [])]);
 
   if (!res.rows.length) {
@@ -205,6 +208,8 @@ function run() {
   }
   const rep = res.repeated ? ` (${res.repeated} repeated row${res.repeated === 1 ? "" : "s"} ignored)` : "";
   setStatus(`Using: ${pdf.name} — ${pdf.pages} page${pdf.pages === 1 ? "" : "s"}, ${res.rows.length} wind rows${rep}.`);
+  const others = pdf.plans.slice(1).map((p) => (p.info ? flightTitle(p.info) : `plan ${p.no}`));
+  if (others.length) $("status").append(el("span", { className: "ignored" }, ` Ignored ${others.length === 1 ? "the other flight plan" : `${others.length} other flight plans`} in this PDF: ${others.join("; ")}.`));
 
   $("selLevels").textContent = levels.join(" / ");
   $("selRule").textContent = ruleLabel(rule);
@@ -248,12 +253,44 @@ $("copy").addEventListener("click", async () => {
 });
 
 // ---------- offline / updates ----------
-function updateNet() {
-  $("net").textContent = navigator.onLine ? "Online" : "Offline";
+// The header says whether every app file is saved on this device, so it can
+// be checked before departure. When online, missing files are downloaded again.
+const offline = { ready: null };
+function showNet() {
+  const pill = $("net");
+  pill.classList.toggle("ok", offline.ready === true);
+  pill.classList.toggle("bad", offline.ready === false);
+  if (offline.ready === true) pill.textContent = navigator.onLine ? "✓ Ready offline" : "✓ Offline · ready";
+  else if (offline.ready === false) pill.textContent = "⚠️ Not ready offline";
+  else pill.textContent = navigator.onLine ? "Checking offline…" : "Offline";
+  pill.title = offline.ready === false
+    ? "Some app files are not saved on this device. Open the app with internet to fix this."
+    : "";
 }
-addEventListener("online", updateNet);
-addEventListener("offline", updateNet);
-updateNet();
+
+async function checkOffline() {
+  if (!("serviceWorker" in navigator)) { offline.ready = false; showNet(); return; }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const reply = await new Promise((resolve) => {
+      const ch = new MessageChannel();
+      const timer = setTimeout(() => resolve(null), 30000);
+      ch.port1.onmessage = (e) => { clearTimeout(timer); resolve(e.data); };
+      reg.active.postMessage({ type: "status", online: navigator.onLine }, [ch.port2]);
+    });
+    if (reply) offline.ready = reply.missing.length === 0;
+  } catch {
+    offline.ready = false;
+  }
+  showNet();
+}
+
+addEventListener("online", () => { showNet(); checkOffline(); });
+addEventListener("offline", showNet);
+showNet();
+
+// Ask the device to keep the saved app (less likely to be cleared by iOS).
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch { /* not supported */ }
 
 // A new version installs itself in the background when the app is opened
 // online. The page then reloads to it straight away, unless results are on
@@ -275,9 +312,16 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => {
     // Home Screen apps are often resumed rather than reopened: check then too.
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && navigator.onLine) reg.update().catch(() => {});
+      if (document.visibilityState !== "visible") return;
+      if (navigator.onLine) reg.update().catch(() => {});
+      checkOffline();
     });
-  }).catch((err) => console.warn("Service worker failed:", err));
+    checkOffline();
+  }).catch((err) => {
+    console.warn("Service worker failed:", err);
+    offline.ready = false;
+    showNet();
+  });
 }
 
 syncSettings();

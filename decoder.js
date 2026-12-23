@@ -2,7 +2,12 @@
 // Pure functions only: no DOM, no network. Shared by the app and the tests.
 
 // Wind token like 27045M52-02, 29101M50-04, or with a positive temp 27045P05-01.
-export const WIND_TOKEN = /^(\d{4,5})([MP])(\d{2})-(\d{2})$/;
+// A temperature of exactly 0 may be printed with a blank sign: "29025 00-03".
+// Inside the app that is written "29025_00-03" ("_" = blank sign).
+export const WIND_TOKEN = /^(\d{4,5})([MP_])(\d{2})-(\d{2})$/;
+const BLANK_SIGN = /(^|\s)(\d{4,5}) (\d{2}-\d{2})(?=\s|$)/g;
+/** Show a token as printed in the PDF ("_" back to a space). */
+export const shownToken = (t) => t.replace("_", " ");
 
 // Anything that looks roughly like a wind/temp token, used to warn about
 // rows that look like wind data but could not be decoded.
@@ -105,7 +110,7 @@ export function findWindRows(lines) {
   let repeated = 0;
 
   for (const ln of lines) {
-    const parts = ln.split(/\s+/).filter(Boolean);
+    const parts = ln.replace(BLANK_SIGN, "$1$2_$3").split(/\s+/).filter(Boolean);
     if (!parts.length) continue;
     const used = new Array(parts.length).fill(false);
     let foundInLine = false;
@@ -126,9 +131,9 @@ export function findWindRows(lines) {
         continue;
       }
       seen.add(key);
-      rows.push({ wp, tokens: six, raw: `${wp.padEnd(5)} ${six.join(" ")}` });
+      rows.push({ wp, tokens: six, raw: `${wp.padEnd(5)} ${six.map(shownToken).join(" ")}` });
       if (bad.length) {
-        warnings.push({ line: ln.trim(), reason: `${wp}: can't decode ${bad.join(", ")}` });
+        warnings.push({ line: ln.trim(), reason: `${wp}: can't decode ${bad.map(shownToken).join(", ")}` });
       }
       i += 6;
     }
@@ -139,7 +144,7 @@ export function findWindRows(lines) {
       warnings.push({
         line: ln.trim(),
         reason: foundInLine
-          ? `extra wind-like data not decoded: ${stray.join(" ")}`
+          ? `extra wind-like data not decoded: ${stray.map(shownToken).join(" ")}`
           : "looks like a wind row but couldn't be decoded",
       });
     }
