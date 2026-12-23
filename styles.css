@@ -7,6 +7,8 @@
   --accent: #0b5cd6;
   --accent-text: #ffffff;
   --mark: #fff1b8;
+  --done-bg: #0b5cd6;
+  --done-fg: #ffffff;
   --warn-bg: #fff4e0;
   --warn-line: #f0b44c;
   --top: #0b2545;
@@ -22,6 +24,8 @@
     --line: #2d333b;
     --accent: #2f81f7;
     --mark: #4a3d00;
+    --done-bg: #1f6feb;
+    --done-fg: #ffffff;
     --warn-bg: #2b2111;
     --warn-line: #9e6a03;
     --top: #0b1a30;
@@ -193,6 +197,14 @@ table { border-collapse: collapse; width: 100%; font-family: var(--mono); font-s
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
 th { font-family: -apple-system, system-ui, sans-serif; font-size: .8rem; color: var(--muted); }
 td.mark { background: var(--mark); font-weight: 700; }
+#chart tbody tr { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#chart tbody tr.done td { background: var(--done-bg); color: var(--done-fg); font-weight: 800; }
+#chart tbody tr.done td:first-child::before { content: "✓ "; }
+.start-row { display: flex; align-items: center; gap: .6rem; margin: .4rem 0 .2rem; flex-wrap: wrap; }
+.start-row label { font-weight: 600; }
+.start-row select { font: inherit; font-size: 1rem; padding: .45rem .6rem; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--card); color: var(--text); max-width: 100%; }
+.tap-hint { margin-top: .2rem; }
 
 .flight { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 24px; border-left: 4px solid var(--accent); }
 .flight-route { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: .02em; font-family: var(--mono); }

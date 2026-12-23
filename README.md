@@ -18,6 +18,8 @@ Open it from GitHub Pages, then in Safari tap **Share → Add to Home Screen**.
 - If the PDF also holds another flight plan (e.g. the next sector, added for fuel), only the first plan is used; the status line names the one ignored
 - The header shows **✓ Ready offline** when every app file is saved on the device (check this before flight); opened online, it re-downloads any missing file
 - Rows that look like wind data but can't be decoded are listed as warnings
+- **Start from**: begin the FMGC chart at any waypoint (e.g. the first cruise waypoint); that waypoint is always the first entry
+- Tap a chart row to highlight it once it is entered in the FMGC (tap again to undo); highlights stay when the rule or levels change, and clear with a new PDF
 - "Copy as text" gives the same text layout as the original Python script
 - **Shear & MSA profile** (below the FMGC chart): a side view of the route.
   - Shear boxes at all six levels for every waypoint (grey 0–3, amber 4–5, red 6+),

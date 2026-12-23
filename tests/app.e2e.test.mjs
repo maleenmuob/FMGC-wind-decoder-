@@ -234,6 +234,47 @@ test("app in the browser", { skip: !chromium && "Playwright not installed" }, as
       await ctx.setOffline(false);
     });
 
+    await t.test("Start from: the chart begins at the chosen waypoint", async () => {
+      await pick(page, PDF);
+      assert.equal(await page.$eval("#startWp", (s) => s.options.length), 8);
+      assert.equal(await page.$eval("#startWp", (s) => s.value), "0");
+      await page.selectOption("#startWp", "3"); // DELTA
+      await page.waitForFunction(() => document.querySelector("#chart tbody tr td:nth-child(2)")?.textContent === "DELTA");
+      const c = await counts(page);
+      assert.equal(c.tables, 1); assert.equal(c.rawLists, 1); assert.equal(c.rawLines, 8, "raw rows still all shown");
+      const wps = await page.$$eval("#chart tbody tr td:nth-child(2)", (t) => t.map((x) => x.textContent));
+      assert.ok(!wps.includes("ALPHA") && !wps.includes("BRAVO"));
+      // Kept when the rule changes; reset by a new PDF.
+      await page.click('button[data-rule="more"]');
+      assert.equal(await page.$eval("#startWp", (s) => s.value), "3");
+      assert.equal(await page.textContent("#chart tbody tr td:nth-child(2)"), "DELTA");
+      await page.click('button[data-rule="airbus"]');
+      await pick(page, PDF);
+      assert.equal(await page.$eval("#startWp", (s) => s.value), "0");
+      assert.equal(await page.textContent("#chart tbody tr td:nth-child(2)"), "ALPHA");
+    });
+
+    await t.test("tapping a chart row highlights it; tapping again undoes it", async () => {
+      await pick(page, PDF);
+      const row = "#chart tbody tr:nth-child(2)";
+      const bg = () => page.$eval(`${row} td:nth-child(2)`, (td) => getComputedStyle(td).backgroundColor);
+      const before = await bg();
+      await page.click(row);
+      assert.equal(await page.getAttribute(row, "aria-pressed"), "true");
+      assert.notEqual(await bg(), before);
+      assert.equal(await page.$eval(`${row} td:nth-child(2)`, (td) => getComputedStyle(td).fontWeight), "800");
+      // Kept when the rule changes (same waypoint row).
+      const wp = await page.textContent(`${row} td:nth-child(2)`);
+      await page.click('button[data-levels="4"]');
+      assert.equal(await page.$$eval("#chart tbody tr.done td:nth-child(2)", (t) => t.map((x) => x.textContent).join()), wp);
+      await page.click('button[data-levels="3"]');
+      await page.click("#chart tbody tr.done");
+      assert.equal(await page.$$eval("#chart tbody tr.done", (r) => r.length), 0);
+      await page.click(row);
+      await pick(page, PDF); // a new PDF clears the highlights
+      assert.equal(await page.$$eval("#chart tbody tr.done", (r) => r.length), 0);
+    });
+
     await t.test("the next sector's flight plan in the same PDF is ignored", async () => {
       await pick(page, PDF_RETURN);
       const raw = await page.textContent("#raw");

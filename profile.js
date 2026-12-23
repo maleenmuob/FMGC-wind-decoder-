@@ -149,9 +149,10 @@ export function parseNavLog(lines) {
  *   pieces when TOC/TOD/ETP split the leg), lowest planned FL on the leg, and
  *   whether it is an FMGC-chart entry.
  */
-export function buildProfile({ lines, rows, levels, rule }) {
+export function buildProfile({ lines, rows, levels, rule, start = 0 }) {
   const { points, warnings } = parseNavLog(lines);
-  const fmgc = new Set(buildChart(rows, levels, rule).map((c) => c.wp));
+  // Wind-table rows that are FMGC entries (by row, as names can repeat).
+  const fmgcRows = new Set(buildChart(rows, levels, rule, start).map((c) => rows[c.index]));
   const winds = (row) => ALL_LEVELS.map((lvl, i) => ({ level: lvl, fl: LEVEL_FLS[i], token: row?.tokens[i] ?? null, ...(row ? decodeWind(row.tokens[i]) : null) }));
 
   const waypoints = [];
@@ -184,14 +185,14 @@ export function buildProfile({ lines, rows, levels, rule }) {
         mxsh: p.mxsh,
         inWindTable: !!row,
         winds: winds(row),
-        fmgc: fmgc.has(p.name),
+        fmgc: fmgcRows.has(row),
       });
       legPieces = [];
     }
   } else {
     for (const row of rows) {
       waypoints.push({ name: row.wp, fix: row.wp, plannedFl: null, msa: null, legPieces: [], mxsh: null,
-        inWindTable: true, winds: winds(row), fmgc: fmgc.has(row.wp) });
+        inWindTable: true, winds: winds(row), fmgc: fmgcRows.has(row) });
     }
   }
 
